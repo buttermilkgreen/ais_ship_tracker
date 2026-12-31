@@ -1,5 +1,5 @@
 name: "AIS Ship Tracker"
-version: "1.5.1"
+version: "1.5.2"
 slug: "ais_ship_tracker"
 description: "Tracks passing ships via Open Waters or local AIS-catcher"
 url: "https://github.com/buttermilkgreen/ais_ship_tracker" 
@@ -29,7 +29,7 @@ options:
   map_timeout_minutes: 30
   enable_api_monitoring: true
 schema:
-  data_source: "list(Open Waters|AIS-catcher|AISStream.io (Unsupported))"
+  data_source: "list(Open Waters|AIS-catcher|AISStream.io)"
   api_key: "password?"
   longitude_west: "float"
   latitude_south: "float"

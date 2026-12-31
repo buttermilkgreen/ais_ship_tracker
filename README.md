@@ -180,7 +180,7 @@ attributes:
 ---
 ## 🛠️ Config Specifics
 
-* **`Data Source`**: Choose between `Open Waters` (free open-source online websocket, default) or `AIS-catcher` (local antenna via MQTT). (`AISStream.io (Unsupported)` is retained only to alert existing users that AISStream.io has been sunset by its developers.)
+* **`Data Source`**: Choose between `Open Waters` (free open-source online websocket, default) or `AIS-catcher` (local antenna via MQTT). (`AISStream.io` is retained in the list only so existing configs boot cleanly and alert users that AISStream.io has been sunset by its developers.)
 * **`API Key`**: Your free personal token from [openwaters.io](https://openwaters.io/ais/token/). Not needed when using AIS-catcher.
 * **`Bounding Box - Bottom-Left Longitude (West)`**: Left edge of the bounding box and the first number from bboxfinder co-ordinates.
 * **`Bounding Box - Bottom-Left Latitude (South)`**: Bottom edge of the bounding box and the second number from bboxfinder co-ordinates.
@@ -255,7 +255,7 @@ By default, the add-on monitors the Open Waters health endpoint (`https://ais.op
 ```json
 {
   "uuid": "7a892b11-d144-489e-8c38-e6c1dfa0134f",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "data_source": "Open Waters",
   "filter_local_by_bounding_box": false,
   "enable_map_entities": false,
