@@ -1,7 +1,7 @@
 # Changelog
 
 ## 1.5.1
-* [Change] The AISStream.io data source has been sunset by its developers and is now marked as unsupported. Open Waters is now the default data source. If you are using AIS Stream, you will need to switch to Open Waters or AIS-catcher (using own hardware). You can raise an issue on Github if there area ny other services you would like supportd. 
+* [Change] The AISStream.io data source has been sunset by its developers and is now marked as unsupported. Open Waters is now the default data source. If you are using AIS Stream, you will need to switch to Open Waters or AIS-catcher (using own hardware). You can raise an issue on Github if there are any other services you would like supportd. 
 
 ## 1.5.0
 * [Feature] Support for Open Waters (openwaters.io) as a source via (`wss://ais.openwaters.io/v0/stream`). Supports free personal tokens without registration and API monitoring entity reflects their health endpoint.
