@@ -21,18 +21,18 @@ You can also track multiple vessels and show them on a map. The [auto-entities](
 
 ## 📡 Choosing Your Data Source
 
-You can choose between three data sources in the add-on configuration under **Data Source**:
+You can choose between two supported data sources in the add-on configuration under **Data Source**:
 
-1. **`AISStream.io`** *(Default)*:
-   Uses the global public feed from [AISStream.io](https://aisstream.io). Requires a free API key and a defined bounding box.
-2. **`Open Waters`**:
-   Uses the open-source marine feed from [OpenWaters.io](https://openwaters.io/ais/). Connects via their aisstream-compatible stream (`wss://ais.openwaters.io/v0/stream`). Requires a free personal token (generated in one click with no account required at [openwaters.io/ais/token/](https://openwaters.io/ais/token/)).
+1. **`Open Waters`** *(Default)*:
+   Uses the open-source marine feed from [OpenWaters.io](https://openwaters.io/ais/). Connects via their live WebSocket stream (`wss://ais.openwaters.io/v0/stream`). Requires a free personal token (generated in one click with no account required at [openwaters.io/ais/token/](https://openwaters.io/ais/token/)).
    * **Personal Tier Limits:** Subscribed area up to ~20°×20° (400 deg²), 50 msgs/sec, up to 50 watchlist MMSIs.
-3. **`AIS-catcher`**:
+2. **`AIS-catcher`**:
    Uses your own local SDR dongle and antenna running [AIS-catcher](https://github.com/jvde-github/AIS-catcher).
    * **Zero Configuration**: If you use the official Home Assistant Mosquitto broker add-on, credentials are auto-discovered without needing to type any passwords or hostnames.
    * **No API Key Needed**: Bypasses the need for any cloud accounts or internet stream.
    * **Natural Line of Sight**: The bounding box is disabled by default in local mode so that every vessel your antenna hears is plotted immediately. If you want to clip reception to a smaller zone, you can turn on the optional **"Enable Bounding Box for AIS-catcher"** toggle.
+
+> **Note:** **AISStream.io** has been sunset by its developers and is no longer supported. If you previously used AISStream.io, please switch **Data Source** to **Open Waters** (and enter a free Open Waters token) or **AIS-catcher**.
 
 #### Running AIS-catcher with MQTT
 Configure AIS-catcher to publish `JSON_FULL` messages to your MQTT broker on `ais/data`:
@@ -58,16 +58,9 @@ When listening to live radio transmissions with your own aerial, ships will ofte
 
 ---
 
-## 🔑 Getting Your API Key or Token (Cloud Modes)
+## 🔑 Getting Your API Token (Open Waters)
 
-### For AISStream.io:
-This add-on connects to [AISStream.io](https://aisstream.io), a free, community-driven network of radio receivers.
-1. Go to [aisstream.io](https://aisstream.io) and sign in.
-2. In your account, request an **API Key** (a long string of letters and numbers).
-3. Copy this key into the **API Key** box in Home Assistant.
-
-### For Open Waters:
-Open Waters provides free access via an aisstream-compatible API.
+Open Waters provides free access via a live WebSocket API.
 1. Visit [openwaters.io/ais/token/](https://openwaters.io/ais/token/) to generate a free personal token in one click (no email or account registration needed).
 2. Copy the token into the **API Key** box in Home Assistant.
 
@@ -206,8 +199,8 @@ attributes:
 ---
 ## 🛠️ Config Specifics
 
-* **`Data Source`**: Choose between `AISStream.io` (free online websocket, default), `Open Waters` (open-source online websocket), or `AIS-catcher` (local antenna via MQTT).
-* **`API Key`**: The API key from [AISStream.io](https://aisstream.io) or personal token from [openwaters.io](https://openwaters.io/ais/token/) (only needed for cloud modes).
+* **`Data Source`**: Choose between `Open Waters` (free open-source online websocket, default) or `AIS-catcher` (local antenna via MQTT). (`AISStream.io (Unsupported)` is retained only to alert existing users that AISStream has been sunset.)
+* **`API Key`**: Your free personal token from [openwaters.io](https://openwaters.io/ais/token/) (not needed for AIS-catcher).
 * **`Enable Bounding Box for AIS-catcher`**: Off by default. When off, all vessels received by your antenna are tracked. Turn on if you want to restrict local tracking to your bounding box coordinates.
 * **`Bounding Box - Bottom-Left Longitude (West)`**: Left edge of the bounding box and the first number from bboxfinder co-ordinates.
 * **`Bounding Box - Bottom-Left Latitude (South)`**: Bottom edge of the bounding box and the second number from bboxfinder co-ordinates.
@@ -226,18 +219,17 @@ attributes:
 
 ## ⚠️ API Reliability
 
-Please keep in mind that AISStream is a **free, community-supported service**. 
+Please keep in mind that Open Waters is a **free, open-source, community-supported service**. 
 
 * **Dropped Connections:** The server may occasionally drop the connection to your add-on if it gets too busy. The add-on will try to reconnect without you having to do anything. Look in the add-on logs if you suspect constant connectivity issues.
-* **Ghost Ships:** You may sometimes see `Unknown Ship Name`. This usually happens because a smaller boat (like a yacht or fishing vessel) has not programmed its name into its radio transponder, or because the API simply hasn't caught the broadcasted name yet. This is normal behaviour.
-* **Outages:** Sometimes the add-on appears to be connected in the logs, but no ships are being reported. You can sometimes check for ongoing API service issues here (it isnt a live status page and relies on users reporting issues): [AISStream Issues](https://github.com/aisstream/issues/issues).
+* **Ghost Ships:** You may sometimes see `Unknown Ship Name`. This usually happens because a smaller boat (like a yacht or fishing vessel) has not programmed its name into its radio transponder, or because the feed simply hasn't caught the broadcasted name yet. This is normal behaviour.
+* **Outages:** Sometimes the add-on appears to be connected in the logs, but no ships are being reported. You can check Open Waters service status at [status.openwaters.io](https://status.openwaters.io/).
 
 The add-on does show connectivity state via entity `sensor.ais_connection_status` and if in doubt, check the logs. 
 
-By default, the add-on supports monitoring an uptime API endpoint (e.g. to track the status of the AIS uptime service) and showing its reported status directly on the connection status entity. 
+By default, the add-on monitors the Open Waters health endpoint (`https://ais.openwaters.io/health`) and shows its reported status directly on the connection status entity. 
 
-* **API Uptime Monitoring**: This is enabled by default. The connection status entity will reflect the status fetched from the API endpoint. The underlying WebSocket connection status is kept available under the `websocket_status` attribute. If disabled, the entity will show connectivity status relative to your connection to the AISStream websocket. 
-* **Custom URL**: You can provide your own status endpoint URL (useful if hosting the uptime service yourself or for local testing/offline environments).
+* **API Uptime Monitoring**: This is enabled by default. In Open Waters mode, the connection status entity reflects the status fetched from the Open Waters health endpoint, while the underlying WebSocket connection status is kept available under the `websocket_status` attribute. If disabled, the entity shows connectivity status relative to your WebSocket connection directly.
 * **Anonymous Telemetry**: When API Uptime Monitoring is enabled, the add-on sends anonymous telemetry payload (including version, data source, configuration flags, a persistent random UUID, and the number of monitored vessels on your watchlist) to the status endpoint. This helps understanding of user deployment size and configuration choices. No private information, API keys, or GPS coordinates are ever transmitted. You can disable telemetry entirely by turning off API Uptime Monitoring in the configuration.
 
 ### Example telemetry payload:
@@ -245,8 +237,8 @@ By default, the add-on supports monitoring an uptime API endpoint (e.g. to track
 ```json
 {
   "uuid": "7a892b11-d144-489e-8c38-e6c1dfa0134f",
-  "version": "1.5.0",
-  "data_source": "AISStream.io",
+  "version": "1.5.1",
+  "data_source": "Open Waters",
   "filter_local_by_bounding_box": false,
   "enable_map_entities": false,
   "include_class_b": true,
@@ -296,7 +288,7 @@ mode: single
 ---
 ## ⛵️ Vessel Type Mapping
 
-The `vessel_type` attribute comes from AISStream as a number, which is mapped to the particular vessel. Below are the possible variations. Note that the `vessel_type` attribute in the entity is the **Vessel Type Name**, not the Vessel Type Number. Any automations need to be against the name. 
+The `vessel_type` attribute comes from the AIS feed as a number, which is mapped to the particular vessel. Below are the possible variations. Note that the `vessel_type` attribute in the entity is the **Vessel Type Name**, not the Vessel Type Number. Any automations need to be against the name. 
 
 | Vessel Type Number | Vessel Type Name |
 | :--- | :--- |

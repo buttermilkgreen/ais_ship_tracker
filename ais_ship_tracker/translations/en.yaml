@@ -1,7 +1,7 @@
 configuration:
   api_key:
     name: API Key
-    description: Generate at aisstream.io or openwaters.io/ais/token/.
+    description: Generate a free personal token at openwaters.io/ais/token/ (not needed for AIS-catcher).
   longitude_west:
     name: Bounding Box - Bottom-Left Longitude (West)
     description: Left edge of your tracking zone.
@@ -34,7 +34,7 @@ configuration:
     description: Enable entity to monitor API service health status.
   data_source:
     name: Data Source
-    description: Choose between AISStream.io, Open Waters, or a local AIS-catcher instance.
+    description: Choose between Open Waters or a local AIS-catcher instance. AISStream.io has been sunset and is no longer supported.
   filter_local_by_bounding_box:
     name: Enable Bounding Box for AIS-catcher
     description: For local AIS-catcher source only. When off, all vessels received by your antenna are tracked. Turn on to restrict local tracking to your bounding box coordinates. 

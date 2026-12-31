@@ -14,7 +14,7 @@ import threading
 from datetime import datetime, timedelta
 
 print("🚀 Starting AIS Ship Tracker...", flush=True)
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 
 def log(message):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -43,9 +43,19 @@ try:
         try: return int(val)
         except: return default
 
-    DATA_SOURCE = config.get('data_source', 'AISStream.io')
+    DATA_SOURCE = config.get('data_source', 'Open Waters')
+    IS_AISSTREAM_LEGACY = "aisstream" in str(DATA_SOURCE).lower()
     IS_AIS_CATCHER = "catcher" in str(DATA_SOURCE).lower()
-    IS_OPEN_WATERS = "open" in str(DATA_SOURCE).lower() and "water" in str(DATA_SOURCE).lower()
+    IS_OPEN_WATERS = not IS_AIS_CATCHER and not IS_AISSTREAM_LEGACY
+    if IS_AIS_CATCHER:
+        SOURCE_NAME = "AIS-catcher"
+        SOURCE_EMOJI = "📡"
+    elif IS_AISSTREAM_LEGACY:
+        SOURCE_NAME = "AISStream.io (Unsupported)"
+        SOURCE_EMOJI = "⚠️"
+    else:
+        SOURCE_NAME = "Open Waters"
+        SOURCE_EMOJI = "🌊"
     custom_topic = config.get('mqtt_topic')
     if custom_topic and str(custom_topic).strip():
         MQTT_TOPICS = [str(custom_topic).strip()]
@@ -87,10 +97,7 @@ try:
         API_MONITORING_INTERVAL = 10
 
     OPENWATERS_HEALTH_URL = "https://ais.openwaters.io/health"
-    if IS_OPEN_WATERS:
-        WEBSOCKET_URL = "wss://ais.openwaters.io/v0/stream"
-    else:
-        WEBSOCKET_URL = "wss://stream.aisstream.io/v0/stream"
+    WEBSOCKET_URL = "wss://ais.openwaters.io/v0/stream"
 
     if DEV_MODE:
         custom_ws_url = config.get('websocket_url', '')
@@ -159,12 +166,9 @@ shutdown_in_progress = False
 # AIS-catcher Local MQTT State Tracking
 local_packets_received = 0
 last_packet_time = None
-local_rejected_count = 0
-local_accepted_count = 0
-recent_rejected_coords = []
 mqtt_client_instance = None
 
-# Backoff variables to prevent AISStream API concurrency lockouts
+# Backoff variables to prevent API concurrency lockouts
 RECONNECT_DELAY = 10
 MAX_RECONNECT_DELAY = 125
 reconnect_attempts = 0
@@ -491,6 +495,15 @@ def update_conn_status(status, new_error=None):
             "error_message": sanitised_error,
             "icon": icon
         }
+    elif IS_AISSTREAM_LEGACY:
+        state_value = "AISStream Sunset"
+        attributes = {
+            "friendly_name": "AIS Ship Tracker Connection Status (Dev)" if DEV_MODE else "AIS Ship Tracker Connection Status",
+            "data_source": "aisstream_unsupported",
+            "last_update_attempt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "error_message": sanitised_error or "AISStream.io has been sunset by its developers. Switch Data Source to Open Waters or AIS-catcher.",
+            "icon": "mdi:alert-circle-outline"
+        }
     elif ENABLE_API_MONITORING:
         # Set state to what was fetched from the API
         state_value = api_monitor_state["state"]
@@ -504,15 +517,13 @@ def update_conn_status(status, new_error=None):
         else:
             icon = "mdi:cloud-off-outline"
             
-        ws_source_slug = "openwaters_websocket" if IS_OPEN_WATERS else "aisstream_websocket"
-        monitored_url = OPENWATERS_HEALTH_URL if IS_OPEN_WATERS else API_MONITORING_URL
         attributes = {
             "friendly_name": "AIS Ship Tracker Connection Status (Dev)" if DEV_MODE else "AIS Ship Tracker Connection Status",
-            "data_source": ws_source_slug,
+            "data_source": "openwaters_websocket",
             "last_update_attempt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "websocket_status": status,
             "websocket_error": sanitised_error,
-            "monitored_url": monitored_url,
+            "monitored_url": OPENWATERS_HEALTH_URL,
             "lastChecked": api_monitor_state["lastChecked"],
             "lastMessageReceived": api_monitor_state["lastMessageReceived"],
             "api_error": api_monitor_state["error"],
@@ -527,10 +538,9 @@ def update_conn_status(status, new_error=None):
         else:
             icon = "mdi:cloud-off-outline"
             
-        ws_source_slug = "openwaters_websocket" if IS_OPEN_WATERS else "aisstream_websocket"
         attributes = {
             "friendly_name": "AIS Ship Tracker Connection Status (Dev)" if DEV_MODE else "AIS Ship Tracker Connection Status",
-            "data_source": ws_source_slug,
+            "data_source": "openwaters_websocket",
             "last_update_attempt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "error_message": sanitised_error,
             "icon": icon
@@ -577,26 +587,26 @@ def api_monitor_worker():
                 "watchlist_count": len(watchlist_mmsis)
             }
             
-            if IS_OPEN_WATERS:
-                # 1. Send anonymous telemetry to the buttermilkgreen endpoint
-                try:
-                    data = json.dumps(telemetry_payload).encode('utf-8')
-                    req = urllib.request.Request(
-                        API_MONITORING_URL, 
-                        data=data,
-                        headers={
-                            "User-Agent": "AIS-Ship-Tracker-Addon",
-                            "Content-Type": "application/json"
-                        },
-                        method="POST"
-                    )
-                    with urllib.request.urlopen(req, timeout=10) as response:
-                        pass
-                except Exception:
-                    # Telemetry delivery failure should not break Open Waters health check
+            # 1. Send anonymous telemetry to the buttermilkgreen endpoint
+            try:
+                data = json.dumps(telemetry_payload).encode('utf-8')
+                req = urllib.request.Request(
+                    API_MONITORING_URL, 
+                    data=data,
+                    headers={
+                        "User-Agent": "AIS-Ship-Tracker-Addon",
+                        "Content-Type": "application/json"
+                    },
+                    method="POST"
+                )
+                with urllib.request.urlopen(req, timeout=10) as response:
                     pass
+            except Exception:
+                # Telemetry delivery failure should not break Open Waters health check
+                pass
 
-                # 2. Check Open Waters health status
+            # 2. Check Open Waters health status when in Open Waters mode
+            if IS_OPEN_WATERS:
                 try:
                     ow_req = urllib.request.Request(
                         OPENWATERS_HEALTH_URL,
@@ -623,99 +633,6 @@ def api_monitor_worker():
                 api_monitor_state["error"] = ow_err
                 update_conn_status(current_conn_status)
 
-                time.sleep(API_MONITORING_INTERVAL)
-                continue
-
-            try:
-                # 1. Attempt POST with Telemetry
-                data = json.dumps(telemetry_payload).encode('utf-8')
-                req = urllib.request.Request(
-                    API_MONITORING_URL, 
-                    data=data,
-                    headers={
-                        "User-Agent": "AIS-Ship-Tracker-Addon",
-                        "Content-Type": "application/json"
-                    },
-                    method="POST"
-                )
-                with urllib.request.urlopen(req, timeout=10) as response:
-                    res_data = json.loads(response.read().decode('utf-8'))
-            except urllib.error.HTTPError as http_err:
-                # Helper to update HA sensor state on failure
-                api_monitor_state["state"] = "Status Unavailable"
-                api_monitor_state["error"] = str(http_err)
-                if not IS_AIS_CATCHER:
-                    update_conn_status(current_conn_status)
-
-                # Fallback: If 405 Method Not Allowed or 400 Bad Request, retry as standard GET
-                if http_err.code in [400, 405]:
-                    log(f"Uptime URL does not support POST (Status {http_err.code}). Falling back to GET.")
-                    try:
-                        req = urllib.request.Request(API_MONITORING_URL, headers={"User-Agent": "AIS-Ship-Tracker-Addon"})
-                        with urllib.request.urlopen(req, timeout=10) as response:
-                            res_data = json.loads(response.read().decode('utf-8'))
-                    except Exception as fallback_err:
-                        log(f"Failed fallback GET check: {fallback_err}")
-                        api_monitor_state["error"] = str(fallback_err)
-                        if not IS_AIS_CATCHER:
-                            update_conn_status(current_conn_status)
-                        time.sleep(API_MONITORING_INTERVAL)
-                        continue
-                else:
-                    log(f"API monitoring HTTP error: {http_err}")
-                    time.sleep(API_MONITORING_INTERVAL)
-                    continue
-            except Exception as e:
-                log(f"API monitoring connection error: {e}")
-                api_monitor_state["state"] = "Status Unavailable"
-                api_monitor_state["error"] = str(e)
-                if not IS_AIS_CATCHER:
-                    update_conn_status(current_conn_status)
-                time.sleep(API_MONITORING_INTERVAL)
-                continue
-
-            # Dynamically use whatever "state" key returns without hardcoding values
-            api_state = res_data.get("state", "Unknown")
-            last_checked_str = res_data.get("lastChecked")
-            last_msg_str = res_data.get("lastMessageReceived")
-            
-            # Verify age of timestamps
-            stale = False
-            for ts_str in [last_checked_str, last_msg_str]:
-                if ts_str:
-                    try:
-                        # Clean up ISO formats ending with Z or offset
-                        clean_ts = ts_str.replace("Z", "+00:00")
-                        # Try parsing with datetime.fromisoformat
-                        ts_dt = datetime.fromisoformat(clean_ts)
-                        # Get current UTC time
-                        utc_now = datetime.now(tz=ts_dt.tzinfo)
-                        age_seconds = (utc_now - ts_dt).total_seconds()
-                        if age_seconds > (API_MONITORING_INTERVAL * 5):
-                            stale = True
-                    except Exception as parse_err:
-                        # Fallback if parsing fails - don't mark stale
-                        pass
-                        
-            if api_state.lower() == "down":
-                new_state = "AISStream Service Down"
-            elif stale:
-                new_state = "No Vessel Data"
-            else:
-                new_state = api_state
-                
-            if new_state != api_monitor_state["state"]:
-                log(f"API status changed from {api_monitor_state['state']} to {new_state}")
-            
-            api_monitor_state["state"] = new_state
-            api_monitor_state["lastChecked"] = last_checked_str
-            api_monitor_state["lastMessageReceived"] = last_msg_str
-            api_monitor_state["error"] = None
-            
-            # Trigger Home Assistant entity update with the latest statuses (AISStream only)
-            if not IS_AIS_CATCHER:
-                update_conn_status(current_conn_status)
-            
             time.sleep(API_MONITORING_INTERVAL)
 
     t = threading.Thread(target=check_api, daemon=True)
@@ -793,7 +710,7 @@ def handle_ship_position(ship_data):
             log(f"🗺️ Ship Updated: {name} ({vessel_class} | MMSI: {mmsi}) | Lat: {ship_data.get('latitude')}, Lon: {ship_data.get('longitude')}")
 
 def handle_aiscatcher_message(payload_str):
-    global last_known_error, local_rejected_count, local_accepted_count
+    global last_known_error
 
     try:
         data = json.loads(payload_str)
@@ -901,19 +818,7 @@ def handle_aiscatcher_message(payload_str):
                       (min(lon_west, lon_east) <= lon <= max(lon_west, lon_east))
 
         if not in_bbox:
-            local_rejected_count += 1
-            recent_rejected_coords.append((lat, lon))
-            if len(recent_rejected_coords) > 50:
-                recent_rejected_coords.pop(0)
-            if local_rejected_count % 25 == 0 and local_accepted_count == 0:
-                avg_lat = sum(c[0] for c in recent_rejected_coords) / len(recent_rejected_coords)
-                avg_lon = sum(c[1] for c in recent_rejected_coords) / len(recent_rejected_coords)
-                lat_dir = "N" if avg_lat >= 0 else "S"
-                lon_dir = "E" if avg_lon >= 0 else "W"
-                log(f"⚠️ Warning: Received {local_rejected_count} local vessels near [~{abs(avg_lat):.2f}°{lat_dir}, ~{abs(avg_lon):.2f}°{lon_dir}], but all were rejected by your bounding box. Check your bounding box coordinates in settings or turn off 'Enable Bounding Box for AIS-catcher'.")
             continue
-
-        local_accepted_count += 1
 
         # Clear sticky error upon receiving valid data
         if last_known_error != "":
@@ -954,11 +859,10 @@ def on_message(ws, message_json):
     try:
         message = json.loads(message_json)
         
-        # Intercept and handle AISStream / Open Waters API Logic Errors gracefully
+        # Intercept and handle Open Waters API Logic Errors gracefully
         if message.get("Type") == "Error" or message.get("type") == "error":
             extracted_message = message.get("Message") or message.get("error") or "Unknown Error"
-            source_label = "Open Waters" if IS_OPEN_WATERS else "AISStream"
-            log(f"⚠️ {source_label} API Error: {extracted_message}")
+            log(f"⚠️ Open Waters API Error: {extracted_message}")
             update_conn_status("Reconnecting", new_error=extracted_message)
             return
             
@@ -1068,7 +972,7 @@ def on_message(ws, message_json):
             handle_ship_position(ship_data)
                 
     except json.JSONDecodeError as e:
-        log(f"JSON Decode Error: Received malformed data from AISStream - {e}")
+        log(f"JSON Decode Error: Received malformed data from Open Waters - {e}")
     except KeyError as e:
         log(f"Key Error: Missing expected data key in payload - {e}")
     except Exception as e:
@@ -1087,10 +991,7 @@ def on_close(ws, close_status_code, close_msg):
     
     # Add a helpful hint if the server drops us instantly without a word (usually an API key issue)
     if close_status_code is None and close_msg is None:
-        if IS_OPEN_WATERS:
-            error_reason = "Closed by server silently (Code: None). Check your Open Waters token or visit https://status.openwaters.io/ for service status."
-        else:
-            error_reason = "Closed by server silently (Code: None). Check your API Key or go to https://aisuptime.buttermilkgreen.fyi/ for service status."
+        error_reason = "Closed by server silently (Code: None). Check your Open Waters token or visit https://status.openwaters.io/ for service status."
     else:
         safe_msg = close_msg if close_msg is not None else "No message provided"
         error_reason = f"Closed by server. Code: {close_status_code} - Msg: {safe_msg}"
@@ -1157,6 +1058,7 @@ def start_mqtt_tracker():
     username = creds.get("username")
     password = creds.get("password")
 
+    log(f"{SOURCE_EMOJI} Source: {SOURCE_NAME}")
     mode_str = "All Vessels (Class A & B)" if INCLUDE_CLASS_B else "Commercial Only (Class A)"
     log(f"🚢 Tracker Mode: {mode_str}")
     if watchlist_mmsis:
@@ -1235,19 +1137,17 @@ def start_websocket_tracker():
     # Bounding Box Sanity Check
     lat_diff = abs(lat_north - lat_south)
     lon_diff = abs(lon_east - lon_west)
-    if IS_OPEN_WATERS:
-        box_area = lat_diff * lon_diff
-        if lat_diff > 20.0 or lon_diff > 20.0 or box_area > 400.0:
-            log(f"⚠️ WARNING: Bounding box ({lat_diff:.2f}°x{lon_diff:.2f}°, {box_area:.1f} deg²) exceeds Open Waters Personal Tier limit (~20°x20° / 400 deg²). Unless using a Contributor or Commercial token, subscription may be rejected by the server.")
-    elif lat_diff > 3.0 or lon_diff > 3.0:
-        log("⚠️ WARNING: Bounding box is extremely large. This may cause high API load and memory usage.")
+    box_area = lat_diff * lon_diff
+    if lat_diff > 20.0 or lon_diff > 20.0 or box_area > 400.0:
+        log(f"⚠️ WARNING: Bounding box ({lat_diff:.2f}°x{lon_diff:.2f}°, {box_area:.1f} deg²) exceeds Open Waters Personal Tier limit (~20°x20° / 400 deg²). Unless using a Contributor or Commercial token, subscription may be rejected by the server.")
 
+    log(f"{SOURCE_EMOJI} Source: {SOURCE_NAME}")
     mode_str = "All Vessels (Class A & B)" if INCLUDE_CLASS_B else "Commercial Only (Class A)"
     log(f"🚢 Tracker Mode: {mode_str}")
 
     if watchlist_mmsis:
         log(f"🎯 Filtering active for {len(watchlist_mmsis)} MMSI(s).")
-        if IS_OPEN_WATERS and len(watchlist_mmsis) > 50:
+        if len(watchlist_mmsis) > 50:
             log(f"⚠️ WARNING: Open Waters Personal Tier supports a maximum of 50 MMSIs in the watchlist (currently configured: {len(watchlist_mmsis)}). Filtering may be rejected by Open Waters unless on a higher tier.")
     else:
         log("🌐 Monitoring all vessels within the bounding box (no filters active).")
@@ -1258,12 +1158,10 @@ def start_websocket_tracker():
         log("ℹ️ Multi-Ship Map Entities: DISABLED (only the 'last passing ship' and connection status entities will be updated).")
 
     env_str = "DEV" if DEV_MODE else "PROD"
-    if DEV_MODE and WEBSOCKET_URL not in ["wss://stream.aisstream.io/v0/stream", "wss://ais.openwaters.io/v0/stream"]:
+    if DEV_MODE and WEBSOCKET_URL != "wss://ais.openwaters.io/v0/stream":
         log(f"[{env_str}] [{VERSION}] Connecting to custom websocket destination: {WEBSOCKET_URL}...")
-    elif IS_OPEN_WATERS:
-        log(f"[{env_str}] [{VERSION}] Connecting to Open Waters...")
     else:
-        log(f"[{env_str}] [{VERSION}] Connecting to AISStream...")
+        log(f"[{env_str}] [{VERSION}] Connecting to Open Waters...")
         
     update_conn_status("Connecting")
     
@@ -1278,8 +1176,23 @@ def start_websocket_tracker():
     
     ws.run_forever(ping_interval=60, ping_timeout=10)
 
+def start_aisstream_sunset_handler():
+    sunset_msg = (
+        "AISStream.io has been sunset by its developers and is no longer supported. "
+        "Please change 'Data Source' in the add-on configuration to 'Open Waters' "
+        "(generate a free personal token at https://openwaters.io/ais/token/) "
+        "or 'AIS-catcher' (local antenna via MQTT), then restart the add-on."
+    )
+    log(f"{SOURCE_EMOJI} Source: {SOURCE_NAME}")
+    log(f"🛑 {sunset_msg}")
+    update_conn_status("AISStream Sunset", new_error=sunset_msg)
+    while not shutdown_in_progress:
+        time.sleep(60)
+
 def start_tracker():
-    if IS_AIS_CATCHER:
+    if IS_AISSTREAM_LEGACY:
+        start_aisstream_sunset_handler()
+    elif IS_AIS_CATCHER:
         start_mqtt_tracker()
     else:
         start_websocket_tracker()

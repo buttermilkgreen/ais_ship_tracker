@@ -6,7 +6,7 @@ This document describes the architectural design, components, data flows, and ke
 
 ## 1. High-Level Overview
 
-The **AIS Ship Tracker** is a Python-based Home Assistant add-on designed to track marine vessel movements within a user-defined geographical bounding box. It interfaces with the live public WebSocket stream provided by [AISStream.io](https://aisstream.io), processes real-time Automatic Identification System (AIS) messages, and publishes telemetry directly into Home Assistant's State API.
+The **AIS Ship Tracker** is a Python-based Home Assistant add-on designed to track marine vessel movements within a user-defined geographical bounding box or local antenna range. It interfaces with the live public WebSocket stream provided by [Open Waters](https://openwaters.io/ais/) (default) or a local [AIS-catcher](https://github.com/jvde-github/AIS-catcher) instance via MQTT, processes real-time Automatic Identification System (AIS) messages, and publishes telemetry directly into Home Assistant's State API.
 
 ```mermaid
 graph TD
@@ -15,7 +15,8 @@ graph TD
         B -->|POST States| C[Home Assistant Core API]
     end
     subgraph External Networks
-        B <-->|WebSocket wss://| D[stream.aisstream.io]
+        B <-->|WebSocket wss://| D[ais.openwaters.io]
+        B <-->|MQTT| F[Local AIS-catcher / Mosquitto]
     end
     
     C -->|sensor.last_passing_ship| E[Lovelace Dashboard / Map UI]
@@ -36,7 +37,8 @@ The add-on is packaged as a Docker container running a single-threaded Python ev
 
 ### 2.2. The Tracking Engine (`ais_ship_tracker.py`)
 * **State Synchronization on Startup**: Querying the Home Assistant Core API on start allows the daemon to reconcile its memory with existing Home Assistant entities, rebuilding its track lists and purging stale entities without requiring persistent local storage.
-* **WebSocket Client**: Uses the `websocket-client` library to maintain a persistent connection to `wss://stream.aisstream.io/v0/stream`.
+* **WebSocket Client**: Uses the `websocket-client` library to maintain a persistent connection to `wss://ais.openwaters.io/v0/stream`.
+* **MQTT Client**: Uses `paho-mqtt` to subscribe to local AIS-catcher topics (`ais/#`, `aiscatcher/#`) via Home Assistant's Mosquitto broker.
 * **Telemetry Processing Pipeline**:
   1. **Message Interceptor**: Parses incoming JSON frames and checks for stream error payloads.
   2. **Decoder**: Decodes Class A/B position reports and static ship data messages.
@@ -59,7 +61,7 @@ sequenceDiagram
     autonumber
     participant HA as Home Assistant Core
     participant Daemon as Tracker Daemon (Python)
-    participant AIS as AISStream WebSocket
+    participant AIS as Open Waters WebSocket
     
     Note over Daemon: Startup
     Daemon->>HA: GET /api/states (Reconcile / Sync)

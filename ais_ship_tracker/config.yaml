@@ -1,7 +1,7 @@
 name: "AIS Ship Tracker"
-version: "1.5.0"
+version: "1.5.1"
 slug: "ais_ship_tracker"
-description: "Tracks passing ships via AISStream, Open Waters, or local AIS-catcher"
+description: "Tracks passing ships via Open Waters or local AIS-catcher"
 url: "https://github.com/buttermilkgreen/ais_ship_tracker" 
 arch:
   - "aarch64"
@@ -15,7 +15,7 @@ homeassistant_api: true
 services:
   - "mqtt:want"
 options:
-  data_source: "AISStream.io"
+  data_source: "Open Waters"
   api_key: ""
   longitude_west: 1.20
   latitude_south: 50.90
@@ -29,7 +29,7 @@ options:
   map_timeout_minutes: 30
   enable_api_monitoring: true
 schema:
-  data_source: "list(AISStream.io|Open Waters|AIS-catcher)"
+  data_source: "list(Open Waters|AIS-catcher|AISStream.io (Unsupported))"
   api_key: "password?"
   longitude_west: "float"
   latitude_south: "float"
